@@ -1,0 +1,121 @@
+from flask import Flask, request, redirect, url_for, render_template_string
+import sqlite3
+
+app = Flask(_name_)
+DB_NAME = "students.db"
+
+# --- 1. THE FOUNDATION (Enhanced with 10 sample students) ---
+def init_db():
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS students (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            roll TEXT UNIQUE NOT NULL,
+            dept TEXT,
+            year TEXT
+        )
+    """)
+    
+    # Check if table is empty
+    cursor.execute("SELECT COUNT(*) FROM students")
+    if cursor.fetchone()[0] == 0:
+        print("Adding 10 sample students to the database...")
+        sample_students = [
+            ('Alice Johnson', 'S101', 'CS', '1st'),
+            ('Bob Smith', 'S102', 'ME', '2nd'),
+            ('Charlie Brown', 'S103', 'EE', '3rd'),
+            ('Diana Prince', 'S104', 'CS', '1st'),
+            ('Ethan Hunt', 'S105', 'Civil', '4th'),
+            ('Fiona Gallagher', 'S106', 'IT', '2nd'),
+            ('George Miller', 'S107', 'ME', '3rd'),
+            ('Hannah Abbott', 'S108', 'CS', '1st'),
+            ('Ian Wright', 'S109', 'EE', '4th'),
+            ('Jenny Kim', 'S110', 'IT', '2nd')
+        ]
+        cursor.executemany("INSERT INTO students (name, roll, dept, year) VALUES (?, ?, ?, ?)", sample_students)
+    
+    conn.commit()
+    conn.close()
+
+# --- 2. THE ENGINE (Database Connection) ---
+def get_db_connection():
+    conn = sqlite3.connect(DB_NAME)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+# --- 3. THE FRONT DOOR & WALLS (Routes) ---
+
+@app.route("/")
+def index():
+    conn = get_db_connection()
+    students = conn.execute("SELECT * FROM students").fetchall()
+    conn.close()
+    
+    return render_template_string("""
+        <body style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 30px; background-color: #f4f7f6;">
+            <div style="max-width: 800px; margin: auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+                <h2 style="color: #333;">Student Management System</h2>
+                <p>Total Students Stored: <strong>{{ students|length }}</strong></p>
+                <a href="/add" style="display: inline-block; background: #28a745; color: white; padding: 10px 15px; text-decoration: none; border-radius: 5px; margin-bottom: 20px;">+ Add New Student</a>
+                
+                <table border="0" style="width: 100%; border-collapse: collapse; text-align: left;">
+                    <thead>
+                        <tr style="background: #007bff; color: white;">
+                            <th style="padding: 12px;">Roll No</th>
+                            <th style="padding: 12px;">Name</th>
+                            <th style="padding: 12px;">Department</th>
+                            <th style="padding: 12px;">Year</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in students %}
+                        <tr style="border-bottom: 1px solid #ddd;">
+                            <td style="padding: 12px;">{{ s.roll }}</td>
+                            <td style="padding: 12px;">{{ s.name }}</td>
+                            <td style="padding: 12px;">{{ s.dept }}</td>
+                            <td style="padding: 12px;">{{ s.year }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </body>
+    """, students=students)
+
+@app.route("/add", methods=["GET", "POST"])
+def add_student():
+    if request.method == "POST":
+        name = request.form["name"]
+        roll = request.form["roll"]
+        dept = request.form["dept"]
+        year = request.form["year"]
+        
+        try:
+            conn = get_db_connection()
+            conn.execute("INSERT INTO students (name, roll, dept, year) VALUES (?, ?, ?, ?)",
+                         (name, roll, dept, year))
+            conn.commit()
+            conn.close()
+            return redirect(url_for("index"))
+        except sqlite3.IntegrityError:
+            return "<h3>Error: Roll number already exists!</h3><a href='/add'>Go Back</a>"
+
+    return """
+        <body style="font-family: sans-serif; padding: 40px;">
+            <h3>Register New Student</h3>
+            <form method="POST" style="line-height: 2;">
+                Name: <input type="text" name="name" required><br>
+                Roll No: <input type="text" name="roll" required><br>
+                Department: <input type="text" name="dept" required><br>
+                Year: <input type="text" name="year" required><br><br>
+                <button type="submit" style="padding: 10px 20px; cursor: pointer;">Save to Database</button>
+            </form>
+            <br><a href="/">Back to Home</a>
+        </body>
+    """
+
+if _name_ == "_main_":
+    init_db() 
+    app.run(debug=True)
